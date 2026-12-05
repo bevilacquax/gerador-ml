@@ -1,1 +1,280 @@
-index.html
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Gerador de Post ML</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #f5f5f5;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+    }
+    .ml-box {
+      background: #fff;
+      border: 2px dashed #fbc02d;
+      border-radius: 12px;
+      padding: 18px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      color: #333;
+      font-size: 14px;
+    }
+    .titulo { color: #fbc02d; font-size: 17px; font-weight: bold; }
+    label { color: #555; font-size: 13px; font-weight: 600; margin-bottom: -4px; }
+    input, select {
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      width: 100%;
+      font-size: 15px;
+      background: #fff;
+    }
+    input:focus, select:focus { outline: none; border-color: #009ee3; }
+    .row { display: flex; gap: 8px; }
+    .col { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+    .cup-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+    .cup-input { text-transform: uppercase; flex: 1; }
+    .btn-rem {
+      background: #f5f5f5; color: #999; border: 1px solid #ddd;
+      padding: 10px 12px; border-radius: 6px; cursor: pointer; font-size: 13px;
+    }
+    .btn-add {
+      background: #fff; color: #009ee3; border: 1px solid #009ee3;
+      padding: 9px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; flex: 1;
+    }
+    .btn-save {
+      background: #fbc02d; color: #fff; border: 0;
+      padding: 9px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; flex: 1;
+    }
+    .btn-copy {
+      background: #009ee3; color: #fff; border: 0;
+      padding: 13px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 15px; margin-top: 4px;
+    }
+    .btn-clear {
+      background: #f5f5f5; color: #777; border: 1px solid #ddd;
+      padding: 9px; border-radius: 6px; cursor: pointer; font-size: 13px;
+    }
+    .status { display: none; font-size: 13px; color: #1daa54; font-weight: bold; text-align: center; }
+    .loading { font-size: 12px; color: #009ee3; display: none; }
+    textarea {
+      display: none; width: 100%; height: 140px; padding: 8px;
+      border: 1px solid #ccc; border-radius: 6px; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="ml-box">
+  <div class="titulo">🏷️ Gerador de Post Mercado Livre</div>
+
+  <label>🔗 Link de Associado:</label>
+  <input id="ml-link" type="url" placeholder="Cole seu link aqui (meli.la/...)">
+  <div id="ml-loading" class="loading">⏳ Buscando nome do produto...</div>
+
+  <label>📦 Nome do Produto:</label>
+  <input id="ml-nome" type="text" placeholder="Ex: Lente Sony Prime...">
+
+  <div class="row">
+    <div class="col">
+      <label>💰 Preço Original (De):</label>
+      <input id="ml-orig" type="number" step="0.01" placeholder="Opcional">
+    </div>
+    <div class="col">
+      <label>💸 Preço Final (Por):</label>
+      <input id="ml-fin" type="number" step="0.01" placeholder="Ex: 888.00">
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <label>💳 Parcelas:</label>
+      <select id="ml-parc-qtd">
+        <option value="0">Não informar</option>
+        <option value="10">10x</option>
+        <option value="12" selected>12x</option>
+        <option value="15">15x</option>
+        <option value="18">18x</option>
+        <option value="21">21x</option>
+      </select>
+    </div>
+    <div class="col">
+      <label>Juros:</label>
+      <select id="ml-parc-tipo">
+        <option value="sem" selected>Sem juros</option>
+        <option value="com">Com juros</option>
+      </select>
+    </div>
+  </div>
+
+  <label>🎟️ Cupons (até 3):</label>
+  <div id="ml-cupons-container"></div>
+
+  <div class="row">
+    <button id="ml-add-cupom" class="btn-add">+ Adicionar cupom</button>
+    <button id="ml-salvar-cupom" class="btn-save">Salvar</button>
+  </div>
+  <div id="ml-cupom-status" class="status"></div>
+
+  <button id="ml-btn" class="btn-copy">📋 Copiar Post</button>
+  <textarea id="ml-out"></textarea>
+  <div id="ml-msg" class="status"></div>
+  <button id="ml-limpar" class="btn-clear">🧹 Limpar Campos</button>
+</div>
+
+<script>
+  const fM = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const container = document.getElementById('ml-cupons-container');
+  const linkInput = document.getElementById('ml-link');
+  const nomeInput = document.getElementById('ml-nome');
+  const loadingEl = document.getElementById('ml-loading');
+
+  let cuponsSalvos = [];
+  try {
+    const raw = localStorage.getItem('ml_mobile_cupons');
+    if (raw) cuponsSalvos = JSON.parse(raw);
+  } catch (e) {}
+  if (!Array.isArray(cuponsSalvos) || cuponsSalvos.length === 0) cuponsSalvos = [''];
+  cuponsSalvos = cuponsSalvos.slice(0, 3);
+
+  function criarLinhaCupom(valor = '') {
+    const div = document.createElement('div');
+    div.className = 'cup-row';
+    div.innerHTML = `
+      <input class="cup-input" type="text" value="${valor}" placeholder="CÓDIGO DO CUPOM">
+      <button class="btn-rem" type="button">✕</button>
+    `;
+    div.querySelector('.btn-rem').addEventListener('click', () => {
+      div.remove();
+      if (container.querySelectorAll('.cup-row').length === 0) {
+        container.appendChild(criarLinhaCupom(''));
+      }
+      atualizarBotaoAdd();
+    });
+    return div;
+  }
+
+  function atualizarBotaoAdd() {
+    const total = container.querySelectorAll('.cup-row').length;
+    document.getElementById('ml-add-cupom').style.display = total >= 3 ? 'none' : 'block';
+  }
+
+  cuponsSalvos.forEach(c => container.appendChild(criarLinhaCupom(c)));
+  atualizarBotaoAdd();
+
+  document.getElementById('ml-add-cupom').addEventListener('click', () => {
+    if (container.querySelectorAll('.cup-row').length >= 3) return;
+    const linha = criarLinhaCupom('');
+    container.appendChild(linha);
+    atualizarBotaoAdd();
+    linha.querySelector('input').focus();
+  });
+
+  document.getElementById('ml-salvar-cupom').addEventListener('click', () => {
+    const cupons = Array.from(container.querySelectorAll('.cup-input'))
+      .map(i => i.value.trim().toUpperCase())
+      .filter(v => v.length > 0)
+      .slice(0, 3);
+    localStorage.setItem('ml_mobile_cupons', JSON.stringify(cupons));
+    const st = document.getElementById('ml-cupom-status');
+    st.textContent = cupons.length > 0 ? '✔️ Cupons salvos!' : '✔️ Sem cupom salvo!';
+    st.style.display = 'block';
+    setTimeout(() => st.style.display = 'none', 2500);
+  });
+
+  linkInput.addEventListener('input', async () => {
+    const url = linkInput.value.trim();
+    if (!url.startsWith('http')) return;
+
+    const slugMatch = url.match(/mercadolivre\.com\.br\/([^\/?#]+)/);
+    if (slugMatch && slugMatch[1] && !slugMatch[1].startsWith('MLB')) {
+      nomeInput.value = slugMatch[1]
+        .replace(/-_JM.*$/, '')
+        .replace(/-/g, ' ')
+        .replace(/\b\w/g, l => l.toUpperCase());
+      return;
+    }
+
+    if (url.includes('meli.la') || url.includes('mercadolivre')) {
+      loadingEl.style.display = 'block';
+      try {
+        const res = await fetch(`/api/nome?url=${encodeURIComponent(url)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.nome) nomeInput.value = data.nome;
+        }
+      } catch (e) {}
+      loadingEl.style.display = 'none';
+    }
+  });
+
+  document.getElementById('ml-limpar').addEventListener('click', () => {
+    linkInput.value = '';
+    nomeInput.value = '';
+    document.getElementById('ml-orig').value = '';
+    document.getElementById('ml-fin').value = '';
+    document.getElementById('ml-msg').style.display = 'none';
+    document.getElementById('ml-out').style.display = 'none';
+  });
+
+  document.getElementById('ml-btn').addEventListener('click', () => {
+    const nome = nomeInput.value.trim() || 'Produto';
+    const link = linkInput.value.trim();
+    const pOrig = parseFloat((document.getElementById('ml-orig').value || '0').replace(',', '.'));
+    const pFin = parseFloat((document.getElementById('ml-fin').value || '0').replace(',', '.'));
+
+    if (!link) { alert('Cole o link de associado.'); return; }
+    if (isNaN(pFin) || pFin <= 0) { alert('Digite o preço final com desconto.'); return; }
+
+    const cupons = Array.from(container.querySelectorAll('.cup-input'))
+      .map(i => i.value.trim().toUpperCase())
+      .filter(v => v.length > 0)
+      .slice(0, 3);
+
+    let linhaParcela = '';
+    const qtdParc = parseInt(document.getElementById('ml-parc-qtd').value);
+    const tipoParc = document.getElementById('ml-parc-tipo').value;
+    if (qtdParc > 0) {
+      if (tipoParc === 'sem') {
+        linhaParcela = `\n💳 ${qtdParc}x de ${fM(pFin / qtdParc)} sem juros`;
+      } else {
+        linhaParcela = `\n💳 Possui juros no parcelamento`;
+      }
+    }
+
+    let cupomLinha = '';
+    if (cupons.length > 0) {
+      cupomLinha = '\nCupons Disponíveis:\n' + cupons.map(c => '🎟️ ' + c).join('\n');
+    }
+
+    const linhaPrecoAntigo = (!isNaN(pOrig) && pOrig > pFin) ? `\n~${fM(pOrig)}~` : '';
+    const linhaGrupo = '\n\n→ Entre no nosso grupo de promoções:\nhttps://chat.whatsapp.com/DZG1PmGqMPi1UGzOdjQyUI?s=cl&p=i&iam=2';
+
+    const texto = `_${nome}_${linhaPrecoAntigo}\n→ *${fM(pFin)}*${linhaParcela}${cupomLinha}\n${link}${linhaGrupo}`;
+
+    const out = document.getElementById('ml-out');
+    const msg = document.getElementById('ml-msg');
+    navigator.clipboard.writeText(texto).then(() => {
+      out.style.display = 'none';
+      msg.innerHTML = `Preço: ${fM(pFin)}<br>✔️ Post copiado!`;
+      msg.style.display = 'block';
+    }).catch(() => {
+      out.value = texto;
+      out.style.display = 'block';
+      out.select();
+      msg.innerHTML = 'Selecione o texto acima e copie';
+      msg.style.display = 'block';
+    });
+  });
+</script>
+</body>
+</html>
